@@ -8,11 +8,11 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="Đổi Góc Nhìn 3D">
+<meta name="apple-mobile-web-app-title" content="Góc nhìn 3D">
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png">
 <link rel="apple-touch-icon" href="./icons/icon-192.png">
-<title>ĐỔI GÓC NHÌN 3D — v15.0 (GIAO DIỆN CHÍNH MỚI · TÌNH HUỐNG THẬT · NGÀY ĐÊM · THẾ GIỚI MỞ)</title>
+<title>Góc nhìn 3D — Mô phỏng đồng cảm & Thế giới mở 3D</title>
 <style>
 :root{
  --bg:rgba(4,28,48,.88);
@@ -1001,6 +1001,7 @@ input,select,textarea{box-shadow:inset 0 2px 12px rgba(0,0,0,.16)!important}
 </div>
 
 
+<script src="./firebase-config.js"></script>
 <script type="module">
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.161.0/build/three.module.js';
 import {VRButton} from 'https://cdn.jsdelivr.net/npm/three@0.161.0/examples/jsm/webxr/VRButton.js';
@@ -3315,6 +3316,12 @@ function renderDrawerContent() {
     $('drawerTitle').textContent = `💬 KÊNH TRỰC TUYẾN (${1 + remotePlayers.size} NGƯỜI TRONG PHÒNG)`;
     box.innerHTML = `
       ${communityHallActive ? '<div class="hallWelcome"><b>🏛️ ĐẠI SẢNH CỘNG ĐỒNG</b><div style="font-size:12px;margin-top:5px;line-height:1.5">Không gian chung để mọi người chơi gặp gỡ, trao đổi và hỗ trợ nhau. Hãy giữ lời nhắn lịch sự, tôn trọng mọi người.</div></div>' : ''}
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:6px;padding:6px 8px;border-radius:9px;background:rgba(102,240,255,.08);border:1px solid rgba(102,240,255,.25)">
+        <span style="font-size:11px;color:${cloudReady ? 'var(--green)' : '#ffd17a'}">
+          ${cloudReady ? '🟢 Đã kết nối phòng chơi chung Online' : '🟠 Chế độ cục bộ (Chưa gắn mã Firebase)'}
+        </span>
+        <button class="alt sm" id="configFirebaseBtn">⚙️ Kết nối Online</button>
+      </div>
       <div class="emoteBar">
         <button class="emoteBtn" data-emote="👋 Chào các bạn cùng màn!">👋 Chào</button>
         <button class="emoteBtn" data-emote="💙 Hãy lắng nghe bạn ấy nhé!">💙 Đồng cảm</button>
@@ -3328,6 +3335,9 @@ function renderDrawerContent() {
       </div>
     `;
     renderWorldChatFeed(currentWorldMessages);
+    if ($('configFirebaseBtn')) {
+      $('configFirebaseBtn').onclick = () => openFirebaseSetupModal();
+    }
     box.querySelectorAll('.emoteBtn').forEach(b => {
       b.onclick = () => sendWorldMessage(b.dataset.emote);
     });
@@ -3944,10 +3954,19 @@ $('message').addEventListener('keydown', e => {
    ===================================================== */
 async function initFirebaseOnline() {
   try {
-    if (typeof __firebase_config === 'undefined' || !__firebase_config) {
+    let rawCfg = (typeof __firebase_config !== 'undefined' && __firebase_config)
+      ? __firebase_config
+      : (window.FIREBASE_CONFIG && window.FIREBASE_CONFIG.apiKey ? window.FIREBASE_CONFIG : null);
+    if (!rawCfg) {
+      try {
+        const savedCfg = localStorage.getItem('dgn3d_firebase_cfg');
+        if (savedCfg) rawCfg = JSON.parse(savedCfg);
+      } catch (e) {}
+    }
+    if (!rawCfg) {
       throw new Error('Local simulation mode');
     }
-    const firebaseConfig = JSON.parse(__firebase_config);
+    const firebaseConfig = typeof rawCfg === 'string' ? JSON.parse(rawCfg) : rawCfg;
     const app = initializeApp(firebaseConfig);
     auth = getAuth(app);
     db = getFirestore(app);
@@ -5744,6 +5763,63 @@ function openRealScenarioModal() {
 
 if ($('realScenarioBtn')) {
   $('realScenarioBtn').onclick = openRealScenarioModal;
+}
+
+
+function openFirebaseSetupModal() {
+  const existing = localStorage.getItem('dgn3d_firebase_cfg') || '';
+  showModal(`
+    <div class="eyebrow">KẾT NỐI NHIỀU NGƯỜI CHƠI THẬT (FIREBASE MIỄN PHÍ)</div>
+    <h1>🌐 Gặp gỡ & Trò chuyện trực tuyến</h1>
+    <p>Để mọi người bấm vào link đều thấy nhân vật 3D của nhau và nhắn tin trực tiếp:</p>
+    <ol style="font-size:12px;line-height:1.55;padding-left:18px;color:#d6f4ff">
+      <li>Vào <b>console.firebase.google.com</b> → tạo Project miễn phí.</li>
+      <li>Vào <b>Build → Authentication</b> → bật phương thức <b>Anonymous (Ẩn danh)</b>.</li>
+      <li>Vào <b>Build → Firestore Database</b> → tạo database ở chế độ <b>Test mode</b>.</li>
+      <li>Vào <b>Project Settings</b> → thêm ứng dụng Web (<code>&lt;/&gt;</code>) và dán đoạn <code>firebaseConfig</code> vào bên dưới (hoặc dán vào file <code>firebase-config.js</code> trên GitHub để tự áp dụng cho tất cả mọi người):</li>
+    </ol>
+    <textarea id="fbCfgInput" rows="6" placeholder='{"apiKey":"AIza...","authDomain":"...","projectId":"...","storageBucket":"...","messagingSenderId":"...","appId":"..."}' style="font-family:monospace;font-size:11.5px;margin-top:6px">${escapeHTML(existing)}</textarea>
+    <div class="row" style="margin-top:10px">
+      <button id="saveFbCfgBtn" class="cyan">💾 Lưu & Kết nối ngay</button>
+      <button id="clearFbCfgBtn" class="alt">Xóa cấu hình</button>
+      <button id="closeFbCfgBtn" class="alt">Đóng</button>
+    </div>
+  `);
+  $('saveFbCfgBtn').onclick = async () => {
+    let txt = $('fbCfgInput').value.trim();
+    // Cho phép dán cả đoạn const firebaseConfig = { ... }; từ Firebase Console
+    const braceStart = txt.indexOf('{');
+    const braceEnd = txt.lastIndexOf('}');
+    if (braceStart !== -1 && braceEnd > braceStart) {
+      txt = txt.slice(braceStart, braceEnd + 1)
+        .replace(/([a-zA-Z0-9_]+)\s*:/g, '"$1":')
+        .replace(/'/g, '"')
+        .replace(/,\s*}/g, '}');
+    }
+    try {
+      const parsed = JSON.parse(txt);
+      if (!parsed.apiKey || !parsed.projectId) throw new Error('Thiếu apiKey hoặc projectId');
+      localStorage.setItem('dgn3d_firebase_cfg', JSON.stringify(parsed));
+      closeModal();
+      toast('🔄 Đang kết nối máy chủ Firebase...');
+      await initFirebaseOnline();
+      if (cloudReady) {
+        pushPlayerPresence(true);
+        toast('✅ Đã kết nối phòng chơi chung trực tuyến thành công!');
+      } else {
+        toast('⚠️ Chưa kết nối được — hãy kiểm tra đã bật Anonymous Auth & Firestore Test Mode chưa.');
+      }
+      if (currentDrawerMode === 'chat') renderDrawerContent();
+    } catch (e) {
+      toast('❌ Mã cấu hình chưa đúng định dạng JSON. Hãy copy trọn vẹn khối { apiKey: ... }.');
+    }
+  };
+  $('clearFbCfgBtn').onclick = () => {
+    localStorage.removeItem('dgn3d_firebase_cfg');
+    closeModal();
+    toast('Đã xóa cấu hình cục bộ.');
+  };
+  $('closeFbCfgBtn').onclick = closeModal;
 }
 
 window.onload = async function () {
